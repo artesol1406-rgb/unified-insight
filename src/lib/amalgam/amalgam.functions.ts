@@ -218,9 +218,13 @@ export const reflect = createServerFn({ method: "POST" })
     z.object({
       messages: z.array(z.object({
         role: z.enum(["user", "assistant"]),
-        content: z.string().min(1).max(4000),
-      })).min(1).max(40),
+        content: z.string().min(1).max(6000),
+      })).min(1).max(60),
       lang: z.enum(["English", "Spanish"]).optional().default("English"),
+      nowIso: z.string().min(1),
+      tz: z.string().optional(),
+      journal: z.string().max(20000).optional().default(""),
+      memory: z.string().max(20000).optional().default(""),
     }).parse(input)
   )
   .handler(async ({ data }) => {
@@ -228,7 +232,13 @@ export const reflect = createServerFn({ method: "POST" })
       const gateway = await getGateway();
       const { text } = await generateText({
         model: gateway(MODEL),
-        system: CHAT_SYSTEM(data.lang),
+        system: CHAT_SYSTEM({
+          lang: data.lang,
+          nowIso: data.nowIso,
+          tz: data.tz,
+          journal: data.journal,
+          memory: data.memory,
+        }),
         messages: data.messages,
       });
       return { text };

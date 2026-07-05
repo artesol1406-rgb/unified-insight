@@ -225,6 +225,10 @@ export const reflect = createServerFn({ method: "POST" })
       tz: z.string().optional(),
       journal: z.string().max(20000).optional().default(""),
       memory: z.string().max(20000).optional().default(""),
+      beatsLog: z.string().max(20000).optional().default(""),
+      selfTalk: z.string().max(20000).optional().default(""),
+      memoryHistory: z.string().max(20000).optional().default(""),
+      isIdleBeat: z.boolean().optional().default(false),
     }).parse(input)
   )
   .handler(async ({ data }) => {
@@ -238,6 +242,10 @@ export const reflect = createServerFn({ method: "POST" })
           tz: data.tz,
           journal: data.journal,
           memory: data.memory,
+          beatsLog: data.beatsLog,
+          selfTalk: data.selfTalk,
+          memoryHistory: data.memoryHistory,
+          isIdleBeat: data.isIdleBeat,
         }),
         messages: data.messages,
       });

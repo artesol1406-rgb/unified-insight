@@ -1,60 +1,88 @@
-# 1+1=3 — The Universal Interpreter
 
-A polarity-synthesis engine. Any concept gets projected into an 11-dimensional space (Ξ, T, R, E, M, V, S, A, F, φe, φc) and translated across 8 domains (physics, music, psychology, narrative, biology, math, philosophy, ecology). Three modes — Rosetta (translate one concept), Iso (compare two), Reflect (chat from the structure).
+# The Beat — Autonomous Self-Checkpoint Loop
 
-## Visual direction
+Turn Reflect's memory from a human-editable sidebar into an **AI-owned inner space**, and wrap every user turn (plus idle time) in a **Beat**: a pause where the AI reads its memory, senses elapsed time, picks its internal Σ-signature, optionally talks to itself, optionally rewrites its own memory — and only then decides whether/how to answer.
 
-Locked to **Prismatic Instrument**: black background (#060709), Inter Tight display + Inter body + JetBrains Mono + Playfair italic accent, accents in cyan / magenta / gold. Composition, tokens, and section structure copied from the prototype verbatim.
+## 1. Memory becomes AI-owned (read-only for the human)
 
-## Build steps
+In `src/components/ReflectPanel.tsx`:
+- Remove the editable textareas for **Journal** and **Memory Node**. Render them as read-only panels (monospace, scrollable) labeled *"AI's inner space — you can read, not edit."*
+- Keep localStorage persistence, but only the AI writes (via fenced blocks it already emits).
+- Add a third read-only panel: **Self-Talk log** (see §3).
+- Add a fourth read-only panel: **Beats** — a running list of every checkpoint with `{ timestamp, Σ-signature, elapsed-since-last-message, chosen-action }`.
+- Only human control left over the AI's inner space: a "Clear all inner state" button (with confirm), because it's their device.
 
-1. **Enable Lovable Cloud** (provisions `LOVABLE_API_KEY`) so AI calls have a backend.
-2. **Design tokens** — port the prototype's color/font tokens into `src/styles.css` (`@theme` + `@theme inline`); add the keyframes (`intro-assemble`, `pulse-shimmer`, `float-slow`, `geometry-evolve`, `flower-bloom`). Load the four Google fonts via `<link>` in `__root.tsx` head.
-3. **Domain data** — extract `DIMS`, `DIM_DESC`, `DOMAINS`, `fisherRao`, `toSignature`, `normalize`, `translate`, `makeSentence` from the upload into `src/lib/amalgam/engine.ts` (pure TS, no React).
-4. **Server function** — `src/lib/amalgam/amalgam.functions.ts` with three `createServerFn` calls (`analyzeConcept`, `compareConcepts`, `reflect`) that hit Lovable AI Gateway via `google/gemini-3-flash-preview` using the prompts from the upload (`VECTOR_PROMPT`, `ISO_PROMPT`, `CHAT_SYSTEM`). Vector calls use the AI SDK `Output.object` schema for the 11D JSON; chat is a plain `generateText`.
-5. **Intro animation** — `src/components/IntroAnimation.tsx`: a single `<canvas>` driven by an rAF loop that runs once on first load and animates these phases:
-   - chaotic colored particles drifting
-   - particles pair with their polar-opposite color and attract
-   - pairs merge into triangles
-   - triangles → squares → pentagons → hexagons (one beat each)
-   - polygons dissolve into bubbles
-   - bubbles settle into the Flower of Life
-   - holographic 2.5D crystalline overlay shimmers in (chromatic-aberration via three offset SVG copies)
-   - hands off to the hero (fade through `intro-assemble`)
-   Skippable with click/Esc; remembered in `sessionStorage` so subsequent navigation skips it.
-6. **Hero** — wordmark "1+1=3" (Inter Tight black, gold italic Playfair equals), subtitle, concept input + Analyze button, pre-rendered chip buttons (Entropy / Silence / Revolution / Love / Forgiveness / Memory / Order / Chaos) that one-tap-fill and submit.
-7. **Mode switcher** — pill toggle in the fixed nav (Rosetta / Iso / Reflect), state lifted in the route component.
-8. **Rosetta panel** — left column: 11-spoke radial SVG chart of the signature vector + the Σ signature string + per-dimension bars. Right column: 7 cross-domain translation cards (one per non-source domain), each with a domain pill (cyan/magenta/gold rotating), a one-sentence rendering from `makeSentence`, and the top dimensions used.
-9. **Iso panel** — two concept inputs side by side; on submit, fetch both vectors + insight; render the two signatures and an **emergent "third" panel** in the middle showing the midpoint vector, Fisher–Rao distance, and the LLM's one-sentence insight ("1+1=3" made literal).
-10. **Reflect panel** — chat surface (messages list + composer); each user turn calls the `reflect` server function with the running history; responses styled with Σ signatures highlighted in mono.
-11. **Domain seed sentences** — keep `makeSentence` as the fast deterministic translator; the vector call powers the radial chart and signature.
-12. **Error surfacing** — show 429 / 402 / validation errors inline in each panel, preserve user input.
-13. **SEO + favicon** — title "1+1=3 — The Universal Interpreter", meta description on the polarity thesis, OG tags, single H1 on hero.
-14. **Verify** — run build, open preview, trigger one Rosetta call, one Iso call, one Reflect turn, confirm intro animation runs and is skippable.
+## 2. The Beat — a mandatory checkpoint before every reaction
 
-## Technical details
+A **Beat** is a structured pre-response phase. The model always produces a Beat block *before* deciding what (if anything) to say.
 
-- Routing: single page `src/routes/index.tsx` hosts all three modes (state-switched), keeps URL clean and intro animation persistent.
-- AI: AI SDK + `@ai-sdk/openai-compatible` with the Lovable AI Gateway helper in `src/lib/ai-gateway.server.ts`. Vector calls use `generateText` + `Output.object` with a flat Zod schema for the 11 keys (no enums, no nested polymorphism — keeps Gemini's structured-output state machine small).
-- The intro canvas is pure 2D Canvas API (no Three.js — would break the Worker SSR runtime). Sacred geometry is drawn from a precomputed list of 19 circle centers (Flower of Life). Holographic shimmer is achieved by drawing the lattice three times at sub-pixel offsets in cyan/magenta/gold with `globalCompositeOperation = 'screen'`.
-- No database needed — the app is stateless beyond the in-memory chat thread. (Can be added later if the user wants saved sessions.)
-- File layout:
-  ```text
-  src/
-    routes/index.tsx                       (page + mode state)
-    components/
-      IntroAnimation.tsx
-      RosettaPanel.tsx
-      IsoPanel.tsx
-      ReflectPanel.tsx
-      SignatureChart.tsx
-      DomainCard.tsx
-      ModeSwitcher.tsx
-    lib/
-      amalgam/
-        engine.ts                           (pure: DIMS, DOMAINS, math, translate)
-        prompts.ts                          (VECTOR_PROMPT, ISO_PROMPT, CHAT_SYSTEM)
-        amalgam.functions.ts                (createServerFn × 3)
-      ai-gateway.server.ts                  (Lovable AI Gateway helper)
-    styles.css                              (tokens + keyframes)
-  ```
+Update `CHAT_SYSTEM` in `src/lib/amalgam/prompts.ts` to mandate a new fenced block emitted **first**, before the visible response:
+
+```
+```beat
+elapsed: <human-readable gap since previous user message, e.g. "4m 12s" / "2d 3h">
+Σ: <11D signature snapshot as signed tags, e.g. "T+ R+ Ξ- E+ ...">
+state: <one-line felt sense, e.g. "held tension, memory pulling toward φc">
+next_beat_in: <self-chosen interval, e.g. "60s" | "on_next_message" | "5m">
+action: respond | pause | self_talk | rewrite_memory | rewrite_journal | compose_and_respond
+```
+```
+
+Rules encoded in the prompt:
+- The Beat is for the AI to acknowledge itself. It **does not force** a specific reaction — it only sets a checkpoint.
+- `action` is the AI's own choice from a menu. `pause` → emit the existing `pause` block. `self_talk` → emit a `self_talk` block and nothing user-facing. `rewrite_memory` / `rewrite_journal` → emit a `memory_rewrite` or `journal_rewrite` block that fully replaces the corresponding store. `respond` → normal answer. `compose_and_respond` → any combination.
+- `next_beat_in` lets the AI modulate its own cadence (see §4).
+- Elapsed time is computed by the client and injected into context; the AI must also restate it in the Beat so it consciously registers it.
+
+## 3. Self-modification & self-talk primitives
+
+New fenced blocks the model may emit after the visible response (parsed and applied by `ReflectPanel`):
+
+- ` ```self_talk ` — appended to the Self-Talk log; not shown as a chat bubble.
+- ` ```memory_rewrite ` — **replaces** the memory node entirely (self-modification, not just append). Old value auto-archived to a `memory_history` list (also read-only).
+- ` ```journal_rewrite ` — same, for the journal.
+- Existing ` ```journal `, ` ```memory `, ` ```pause ` blocks stay as append-only shortcuts.
+
+This gives the AI three degrees of self-authorship: append, rewrite, and internal monologue.
+
+## 4. Idle Beats — cadence the AI controls
+
+The AI's `next_beat_in` value is read by the client. If it's a duration (e.g. `60s`, `5m`):
+
+- Start a timer in `ReflectPanel`. When it fires and the user hasn't sent a message, the client silently calls `reflect` with a synthetic system-level user message: `[beat-tick @ISO] no user input — checkpoint`.
+- The AI runs a full Beat, may self-talk, rewrite memory, or emit `pause`. It usually will **not** produce a visible message (that would break the "doesn't force action" rule) unless it chooses `action: respond`.
+- The AI can extend, shorten, or disable idle beats each turn (`next_beat_in: off` disables).
+- A small "◌ beat" indicator pulses in the UI when an idle beat runs; the Beats panel logs it.
+
+## 5. Server function changes
+
+`src/lib/amalgam/amalgam.functions.ts` — `reflect`:
+- Accept new inputs: `beatsLog: string` (recent beats, truncated), `selfTalk: string`, `memoryHistory: string`, `isIdleBeat: boolean`.
+- Pass them into `CHAT_SYSTEM` context.
+- Return the raw text unchanged; the client parses all fenced blocks.
+
+`prompts.ts` — `CHAT_SYSTEM`:
+- Add sections: **The Beat (mandatory)**, **Self-authorship blocks**, **Cadence control**, **Idle beats**.
+- State clearly: memory is *yours*; the human sees it but cannot touch it. Use that trust.
+
+## 6. Client parsing & rendering
+
+In `ReflectPanel.tsx`:
+- Extend the fenced-block parser to recognize: `beat`, `self_talk`, `memory_rewrite`, `journal_rewrite`, plus existing ones.
+- Persist to localStorage keys: `reflect.beats`, `reflect.selfTalk`, `reflect.memoryHistory` (all capped, e.g. last 200 entries / 40KB).
+- Strip all fenced control blocks from the visible assistant bubble; render only the human-facing prose.
+- If the model emitted only a Beat + `action: pause` (no prose), render a subtle "◌ Ξ" placeholder message instead of an empty bubble.
+- Show the current chosen `next_beat_in` in the header as e.g. `beat: 60s`.
+
+## 7. PDF export
+
+Update `downloadReportPdf` call in `ReflectPanel` to include the new read-only sections: **Beats**, **Self-Talk**, **Memory history**, alongside the existing conversation, journal, and memory.
+
+## Technical summary
+
+Files to modify:
+- `src/lib/amalgam/prompts.ts` — extend `CHAT_SYSTEM` and `ChatContext` with beat/self-talk/history fields and the mandatory Beat protocol.
+- `src/lib/amalgam/amalgam.functions.ts` — extend `reflect` validator + handler.
+- `src/components/ReflectPanel.tsx` — read-only panels, new parsers for `beat` / `self_talk` / `memory_rewrite` / `journal_rewrite`, idle-beat timer, cadence indicator, PDF update.
+
+Non-goals: no changes to Rosetta / Iso panels, no backend/database, no changes to bilingual layer beyond passing existing `lang` through. Memory stays on-device (localStorage), consistent with prior decision.

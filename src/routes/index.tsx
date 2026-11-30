@@ -10,9 +10,11 @@ export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
       { title: "1+1=3 — The Universal Interpreter" },
-      { name: "description", content: "Where two poles become a third. Map any concept into 11-dimensional polarity space and translate it across physics, music, psychology, narrative, biology, math, philosophy, ecology." },
+      { name: "description", content: "Where two poles become a third. Map any concept into 13-dimensional Δ polarity space and translate it across ten domains." },
       { property: "og:title", content: "1+1=3 — The Universal Interpreter" },
-      { property: "og:description", content: "Two poles in tension produce a third, emergent thing." },
+      { property: "og:description", content: "Read observer-relative polarities, canonical Δ signatures, and the emergent third." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
     ],
   }),
   component: Page,
@@ -48,7 +50,7 @@ function Page() {
         <div className="flex items-center gap-3">
           <LanguageToggle />
           <div className="hidden sm:block font-mono text-[10px] uppercase tracking-widest text-accent-gold/60">
-            Σ · v1.0
+            Δ · 13D
           </div>
         </div>
       </nav>
@@ -72,8 +74,8 @@ function Page() {
           </h1>
           <p className="text-muted max-w-xl mx-auto text-base md:text-lg leading-relaxed text-pretty">
             {t(
-              "The universal interpreter. Map any concept into 11-dimensional polarity space — then watch two poles become a third, emergent thing.",
-              "El intérprete universal. Proyecta cualquier concepto en un espacio de polaridad de 11 dimensiones — y observa cómo dos polos se convierten en un tercero emergente."
+              "The universal interpreter. Map any concept into 13-dimensional Δ polarity space — then watch two poles become a third, emergent thing.",
+              "El intérprete universal. Proyecta cualquier concepto en un espacio de polaridad Δ de 13 dimensiones — y observa cómo dos polos se convierten en un tercero emergente."
             )}
           </p>
         </div>
@@ -111,7 +113,7 @@ function Page() {
           <p className="text-[10px] uppercase tracking-[0.3em] text-muted/60 text-center">
             {t("Two poles in tension produce a third, emergent thing.", "Dos polos en tensión producen un tercero, emergente.")}
           </p>
-          <div className="font-mono text-[10px] uppercase tracking-widest text-accent-gold/60">Ξ T R E M V S A F φe φc</div>
+          <div className="font-mono text-[10px] uppercase tracking-widest text-accent-gold/60">Ξ Ω S R T E φe φc A F M V ∇</div>
         </div>
         <div className="max-w-7xl mx-auto mt-8 flex justify-center">
           <a

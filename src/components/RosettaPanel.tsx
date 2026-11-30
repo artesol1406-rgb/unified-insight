@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { analyzeConcept } from "@/lib/amalgam/amalgam.functions";
-import { DIMS, DOMAINS, normalize, toSignature, translate, makeSentence, hashString, domainName, dimDesc, type Vec } from "@/lib/amalgam/engine";
+import { DIMS, DOMAINS, normalize, signedSignature, translate, makeSentence, hashString, domainName, dimDesc, type Vec, type Signs } from "@/lib/amalgam/engine";
 import { SignatureChart } from "./SignatureChart";
+import { CanonicalSignature } from "./CanonicalSignature";
+import { DimensionalReadout } from "./DimensionalReadout";
 import { downloadReportPdf, dimReadout } from "@/lib/pdf-export";
 import { useLang, langName } from "@/lib/i18n";
 
@@ -13,8 +15,12 @@ const PILL_COLORS = ["bg-accent-cyan text-black", "bg-accent-magenta text-black"
 type Polarity = { a: string; b: string; dim: string; note: string };
 type ConceptResult = {
   vec: Vec;
+  signs: Signs;
   tensionMap: Record<string, string>;
   explanation: string;
+  observer: string;
+  canonicalSignature: string;
+  signatureIssues: string[];
   polarities: Polarity[];
   concept: string;
   domain: string;
@@ -39,8 +45,12 @@ export function RosettaPanel() {
       if (!r) throw new Error("Empty response");
       setResult({
         vec: normalize(r.vec),
+        signs: r.signs,
         tensionMap: r.tensionMap,
         explanation: r.explanation,
+        observer: r.observer,
+        canonicalSignature: r.canonicalSignature,
+        signatureIssues: r.signatureIssues,
         polarities: r.polarities,
         concept: c,
         domain,
@@ -50,7 +60,7 @@ export function RosettaPanel() {
     } finally { setLoading(false); }
   };
 
-  const sig = result ? toSignature(result.vec) : null;
+  const sig = result ? signedSignature(result.vec, result.signs) : null;
   const seed = result ? hashString(result.concept) : 0;
   const translations = result
     ? Object.entries(DOMAINS)
@@ -135,7 +145,7 @@ export function RosettaPanel() {
                   heading: t("Polarities detected", "Polaridades detectadas"),
                   body: result.polarities.map(p => `${p.a}  ↔  ${p.b}   (${p.dim})\n${p.note}`).join("\n\n"),
                 },
-                { heading: t("11D readout", "Lectura 11D"), subheading: t("Each dimension's intensity in the crystal", "Intensidad de cada dimensión en el cristal"), body: dimReadout(result.vec) },
+                { heading: t("13D readout", "Lectura 13D"), subheading: t("Each dimension's intensity in the crystal", "Intensidad de cada dimensión en el cristal"), body: dimReadout(result.vec) },
                 {
                   heading: t("Meaning of each dimension here", "Significado de cada dimensión aquí"),
                   body: DIMS.map(d => `${d}  ${dimDesc(d, lang)}\n${result.tensionMap[d] ?? ""}`).join("\n\n"),
@@ -169,7 +179,7 @@ export function RosettaPanel() {
               </div>
             </div>
             <div className="space-y-2">
-              <h3 className="text-[10px] uppercase tracking-widest text-muted mb-2">{t("11D readout", "Lectura 11D")}</h3>
+              <h3 className="text-[10px] uppercase tracking-widest text-muted mb-2">{t("13D readout", "Lectura 13D")}</h3>
               {DIMS.map((d) => (
                 <div key={d} className="flex items-center gap-3 py-1.5 border-b border-border">
                   <span className="font-mono text-xs w-8 text-foreground">{d}</span>

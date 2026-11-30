@@ -173,7 +173,7 @@ function drawCrystal(
   doc.setFont("helvetica", "bold");
   doc.setFontSize(8);
   doc.setTextColor(...MUTED);
-  doc.text("Σ  CRYSTAL OF TENSION", x + 12, y + 16);
+  doc.text("Δ  CRYSTAL OF TENSION · 13D", x + 12, y + 16);
   if (c.label) {
     doc.setFont("helvetica", "italic");
     doc.setFontSize(11);
@@ -271,7 +271,7 @@ function drawPolygonFilled(doc: jsPDF, pts: [number, number][], opacity = 0.2) {
   if (anyDoc.GState && anyDoc.setGState) anyDoc.setGState(new anyDoc.GState({ opacity: 1 }));
 }
 
-// Helper for callers that need the full 11D readout as a text block
+// Helper for callers that need the full 13D readout as a text block
 export function dimReadout(vec: Vec): string {
   return DIMS.map(d => {
     const pct = `${Math.round(vec[d] * 100)}%`.padStart(4);

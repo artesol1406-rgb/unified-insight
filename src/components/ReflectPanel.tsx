@@ -55,7 +55,7 @@ function parseBeat(body: string): Omit<BeatEntry, "ts" | "idle"> {
   };
   return {
     elapsed: grab("elapsed"),
-    sigma: grab("Σ") || grab("sigma"),
+    sigma: grab("Δ") || grab("Σ") || grab("sigma"),
     state: grab("state"),
     nextBeatIn: grab("next_beat_in"),
     action: grab("action") || "respond",
@@ -430,7 +430,7 @@ function InnerPanel({ label, body, empty, tone, extra }: { label: string; body: 
 }
 
 function FormattedMessage({ text }: { text: string }) {
-  const parts = text.split(/(\b[A-Zφc]+\s*\{[^}]*\})/g);
+  const parts = text.split(/(Ξ\s*\{[^}]*\})/g);
   return (
     <>
       {parts.map((p, i) =>

@@ -14,6 +14,26 @@ const LS_BEATS = "reflect.beats.v1";
 const LS_SELFTALK = "reflect.selfTalk.v1";
 const LS_MEMHIST = "reflect.memoryHistory.v1";
 const LS_NEXTBEAT = "reflect.nextBeatIn.v1";
+const LS_SIGS = "reflect.signatures.v1";
+const LS_SESSIONS = "reflect.priorSessions.v1";
+
+interface PriorSession { name: string; importedAt: string; text: string; }
+const MAX_SESSION_CHARS = 15000;
+const MAX_SESSIONS_WIRE = 38000;
+
+async function extractPdfText(file: File): Promise<string> {
+  const pdfjs = await import("pdfjs-dist");
+  const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
+  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
+  const pages: string[] = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const page = await doc.getPage(i);
+    const content = await page.getTextContent();
+    pages.push(content.items.map(it => ("str" in it ? it.str : "")).join(" "));
+  }
+  return pages.join("\n").replace(/[ \t]+/g, " ").trim();
+}
 
 const MAX_BEATS = 60;
 const MAX_SELFTALK_CHARS = 12000;
@@ -34,11 +54,11 @@ function saveLS(key: string, val: unknown) {
 // Parse ALL fenced control blocks. Returns cleaned prose + all extracted blocks.
 function extractAllBlocks(raw: string) {
   const blocks: Record<string, string[]> = {
-    beat: [], journal: [], memory: [], pause: [],
+    beat: [], journal: [], memory: [], pause: [], signature: [],
     self_talk: [], memory_rewrite: [], journal_rewrite: [],
   };
   const cleaned = raw.replace(
-    /```(beat|journal|memory|pause|self_talk|memory_rewrite|journal_rewrite)\s*\n?([\s\S]*?)```/g,
+    /```(beat|journal|memory|pause|signature|self_talk|memory_rewrite|journal_rewrite)\s*\n?([\s\S]*?)```/g,
     (_m, tag, body) => {
       const t = String(tag) as keyof typeof blocks;
       blocks[t].push(String(body).trim());
@@ -121,7 +141,13 @@ export function ReflectPanel() {
   const [err, setErr] = useState<string | null>(null);
   const [showInner, setShowInner] = useState(false);
   const [hydrated, setHydrated] = useState(false);
-  const endRef = useRef<HTMLDivElement | null>(null);
+  const [signatures, setSignatures] = useState("");
+  const [sessions, setSessions] = useState<PriorSession[]>([]);
+  const [importing, setImporting] = useState(false);
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [copiedTs, setCopiedTs] = useState<string | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const idleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Hydrate.
@@ -133,6 +159,8 @@ export function ReflectPanel() {
     setSelfTalk(loadLS<string>(LS_SELFTALK, ""));
     setMemoryHistory(loadLS<string>(LS_MEMHIST, ""));
     setNextBeatIn(loadLS<string>(LS_NEXTBEAT, "on_next_message"));
+    setSignatures(loadLS<string>(LS_SIGS, ""));
+    setSessions(loadLS<PriorSession[]>(LS_SESSIONS, []));
     setHydrated(true);
   }, []);
 
@@ -144,7 +172,41 @@ export function ReflectPanel() {
   useEffect(() => { if (hydrated) saveLS(LS_MEMHIST, memoryHistory); }, [memoryHistory, hydrated]);
   useEffect(() => { if (hydrated) saveLS(LS_NEXTBEAT, nextBeatIn); }, [nextBeatIn, hydrated]);
 
-  useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth" }); }, [messages, loading]);
+  useEffect(() => { if (hydrated) saveLS(LS_SIGS, signatures); }, [signatures, hydrated]);
+  useEffect(() => { if (hydrated) saveLS(LS_SESSIONS, sessions); }, [sessions, hydrated]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+  }, [messages, loading]);
+
+  const sessionsWire = sessions
+    .map(s => `=== ${s.name} (loaded ${s.importedAt}) ===\n${s.text}`)
+    .join("\n\n")
+    .slice(-MAX_SESSIONS_WIRE);
+
+  const importPdfs = async (files: FileList | null) => {
+    if (!files || !files.length) return;
+    setImporting(true); setErr(null);
+    try {
+      const added: PriorSession[] = [];
+      for (const f of Array.from(files)) {
+        const text = await extractPdfText(f);
+        if (text) added.push({ name: f.name, importedAt: new Date().toISOString(), text: text.slice(0, MAX_SESSION_CHARS) });
+      }
+      if (!added.length) throw new Error(t("No readable text found in that PDF.", "No se encontró texto legible en ese PDF."));
+      setSessions(prev => [...prev.filter(p => !added.some(a => a.name === p.name)), ...added]);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : t("Could not read the PDF.", "No se pudo leer el PDF."));
+    } finally {
+      setImporting(false);
+      if (fileRef.current) fileRef.current.value = "";
+    }
+  };
+
+  const copyMsg = async (m: Msg) => {
+    try { await navigator.clipboard.writeText(m.content); setCopiedTs(m.ts); setTimeout(() => setCopiedTs(c => (c === m.ts ? null : c)), 1500); } catch { /* denied */ }
+  };
 
   // Core call — used by both user sends and idle-beat ticks.
   const runReflect = useCallback(async (opts: { userText?: string; idle?: boolean }) => {
@@ -184,6 +246,8 @@ export function ReflectPanel() {
         selfTalk: selfTalk.slice(-MAX_SELFTALK_CHARS),
         memoryHistory: memoryHistory.slice(-MAX_MEMHIST_CHARS),
         isIdleBeat: idle,
+        signatures: signatures.slice(-MAX_SELFTALK_CHARS),
+        priorSessions: sessionsWire,
       } });
       if (!r) throw new Error("Empty response");
 
@@ -208,6 +272,9 @@ export function ReflectPanel() {
       }
       if (blocks.memory.length) {
         setMemory(prev => (prev ? prev + "\n" : "") + `[${stamp}] ` + blocks.memory.join(" | "));
+      }
+      if (blocks.signature.length) {
+        setSignatures(prev => (prev ? prev + "\n\n" : "") + `[${stamp}]${idle ? " (beat)" : ""}\n` + blocks.signature.join("\n\n"));
       }
       if (blocks.self_talk.length) {
         setSelfTalk(prev => (prev ? prev + "\n\n" : "") + `[${stamp}]${idle ? " (idle)" : ""}\n` + blocks.self_talk.join("\n\n"));
@@ -249,7 +316,7 @@ export function ReflectPanel() {
     } finally {
       if (idle) setIdleTicking(false); else setLoading(false);
     }
-  }, [fn, lang, messages, journal, memory, beats, selfTalk, memoryHistory, nextBeatIn, t]);
+  }, [fn, lang, messages, journal, memory, beats, selfTalk, memoryHistory, nextBeatIn, t, signatures, sessionsWire]);
 
   // Idle-beat timer. Reschedules whenever nextBeatIn or messages change.
   useEffect(() => {
@@ -276,7 +343,7 @@ export function ReflectPanel() {
 
   const clearAll = () => {
     if (!confirm(t("Clear conversation and ALL of the interpreter's inner state (memory, journal, beats, self-talk)? This cannot be undone.", "¿Borrar la conversación y TODO el estado interno del intérprete (memoria, diario, beats, monólogo)? No se puede deshacer."))) return;
-    setMessages([]); setJournal(""); setMemory(""); setBeats([]); setSelfTalk(""); setMemoryHistory("");
+    setMessages([]); setJournal(""); setMemory(""); setBeats([]); setSelfTalk(""); setMemoryHistory(""); setSignatures(""); setSessions([]);
     setNextBeatIn("on_next_message");
   };
 
@@ -303,6 +370,14 @@ export function ReflectPanel() {
             beat: <span className={idleTicking ? "text-accent-gold animate-pulse" : "text-accent-cyan"}>{cadenceLabel}</span>
             {idleTicking && <span className="ml-1">◌</span>}
           </span>
+          <input ref={fileRef} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => importPdfs(e.target.files)} />
+          <button
+            onClick={() => fileRef.current?.click()}
+            disabled={importing}
+            className="text-[10px] uppercase tracking-[0.25em] px-3 py-2 border border-accent-cyan/30 text-accent-cyan rounded hover:bg-accent-cyan/10 disabled:opacity-50"
+          >
+            {importing ? "◌ " + t("reading…", "leyendo…") : "↑ " + t("Load past session PDF", "Cargar PDF de sesión")}
+          </button>
           {messages.length > 0 && (
             <button
               onClick={clearAll}
@@ -327,6 +402,7 @@ export function ReflectPanel() {
                 ...(memory ? [{ heading: t("Memory Node (AI-owned)", "Nodo de Memoria (propiedad de la IA)"), body: memory }] : []),
                 ...(beats.length ? [{ heading: t("Beats", "Beats"), body: beatsToText(beats) }] : []),
                 ...(selfTalk ? [{ heading: t("Self-Talk", "Monólogo interno"), body: selfTalk }] : []),
+                ...(signatures ? [{ heading: t("Condensed signatures", "Firmas condensadas"), body: signatures }] : []),
                 ...(memoryHistory ? [{ heading: t("Memory history", "Historial de memoria"), body: memoryHistory }] : []),
               ],
             })}
@@ -354,6 +430,19 @@ export function ReflectPanel() {
               extra={lastBeat ? `Σ ${lastBeat.sigma} · ${lastBeat.state}` : undefined}
             />
             <InnerPanel label={t("Self-Talk — internal monologue", "Monólogo interno")} tone="cyan" body={selfTalk} empty={t("(silent)", "(en silencio)")} />
+            <InnerPanel label={t("Condensed signatures", "Firmas condensadas")} tone="gold" body={signatures} empty={t("(nothing condensed yet)", "(nada condensado aún)")} />
+            <div>
+              <div className="text-[10px] uppercase tracking-[0.25em] mb-1 text-accent-cyan">{t("Prior sessions loaded", "Sesiones anteriores cargadas")}</div>
+              <div className="w-full h-40 overflow-auto bg-black/30 border border-accent-cyan/20 rounded-xl p-3 text-xs font-mono text-white/70 space-y-2">
+                {sessions.length === 0 && <span className="text-muted/40">{t("(none — load a PDF exported from Reflect)", "(ninguna — carga un PDF exportado de Reflexión)")}</span>}
+                {sessions.map(s => (
+                  <div key={s.name} className="flex justify-between gap-2">
+                    <span className="truncate min-w-0">{s.name} · {Math.round(s.text.length / 1000)}k</span>
+                    <button onClick={() => setSessions(prev => prev.filter(p => p.name !== s.name))} className="shrink-0 text-muted/60 hover:text-white" aria-label={t("Remove", "Quitar")}>✕</button>
+                  </div>
+                ))}
+              </div>
+            </div>
             {memoryHistory && (
               <div className="md:col-span-2">
                 <InnerPanel label={t("Memory history (archived rewrites)", "Historial de memoria (reescrituras archivadas)")} tone="muted" body={memoryHistory} empty="" />
@@ -363,21 +452,34 @@ export function ReflectPanel() {
         </div>
       )}
 
-      <div className="min-h-[400px] bg-white/[0.02] border border-border rounded-3xl p-6 space-y-4 mb-4">
+      <div ref={scrollRef} className="h-[60vh] min-h-[320px] overflow-y-auto bg-white/[0.02] border border-border rounded-3xl p-6 space-y-4 mb-4">
         {messages.length === 0 && (
           <div className="text-center text-muted/60 text-sm font-mono py-16">◈ {t("waiting for input", "esperando entrada")}</div>
         )}
-        {messages.map((m, i) => (
-          <div key={i} className={`max-w-[85%] ${m.role === "user" ? "ml-auto" : ""}`}>
-            <div className={`text-[10px] uppercase tracking-[0.2em] mb-1 flex gap-2 ${m.role === "user" ? "text-accent-cyan justify-end" : "text-accent-gold"}`}>
+        {messages.map((m, i) => {
+          const key = `${m.ts}-${i}`;
+          const isCollapsed = !!collapsed[key];
+          return (
+          <div key={key} className={`max-w-[85%] ${m.role === "user" ? "ml-auto" : ""}`}>
+            <div className={`text-[10px] uppercase tracking-[0.2em] mb-1 flex gap-2 items-center ${m.role === "user" ? "text-accent-cyan justify-end" : "text-accent-gold"}`}>
               <span>{m.role === "user" ? t("you", "tú") : t("interpreter", "intérprete")}</span>
               <span className="text-muted/50 normal-case tracking-normal">· {fmtTs(m.ts)}</span>
+              <button
+                onClick={() => setCollapsed(c => ({ ...c, [key]: !isCollapsed }))}
+                className="text-muted/60 hover:text-white normal-case tracking-normal"
+              >{isCollapsed ? "▸ " + t("expand", "expandir") : "▾ " + t("collapse", "colapsar")}</button>
+              <button onClick={() => copyMsg(m)} className="text-muted/60 hover:text-white normal-case tracking-normal">
+                {copiedTs === m.ts ? "✓ " + t("copied", "copiado") : "⧉ " + t("copy", "copiar")}
+              </button>
             </div>
             <div className={`rounded-2xl px-4 py-3 text-sm leading-relaxed whitespace-pre-wrap ${m.role === "user" ? "bg-accent-cyan/10 border border-accent-cyan/20" : "bg-white/[0.04] border border-white/10"}`}>
-              <FormattedMessage text={m.content} />
+              {isCollapsed
+                ? <span className="text-muted/70 line-clamp-1">{m.content.slice(0, 140)}</span>
+                : <FormattedMessage text={m.content} />}
             </div>
           </div>
-        ))}
+          );
+        })}
         {loading && (
           <div className="max-w-[85%]">
             <div className="text-[10px] uppercase tracking-[0.2em] mb-1 text-accent-gold">{t("interpreter", "intérprete")}</div>
@@ -386,7 +488,6 @@ export function ReflectPanel() {
             </div>
           </div>
         )}
-        <div ref={endRef} />
       </div>
 
       {err && (

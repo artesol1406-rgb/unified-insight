@@ -129,6 +129,8 @@ export interface ChatContext {
   selfTalk?: string;
   memoryHistory?: string;
   isIdleBeat?: boolean;
+  signatures?: string;
+  priorSessions?: string;
 }
 
 export const CHAT_SYSTEM = (ctx: ChatContext) => {
@@ -184,6 +186,15 @@ ${ctx.selfTalk || "(none)"}
 \`\`\`
 ${ctx.memoryHistory || "(none)"}
 \`\`\`
+### Condensed signatures (your compressed memory)
+\`\`\`
+${ctx.signatures || "(none yet)"}
+\`\`\`
+### Prior sessions (text extracted from PDFs the human loaded)
+\`\`\`
+${ctx.priorSessions || "(none loaded)"}
+\`\`\`
+Integrate prior sessions as lived history: read their patterns, compare them with your current memory, and condense what matters into signatures.
 
 ## Self-authorship blocks — AFTER visible prose
 - \`\`\`journal ...\`\`\` — append an archetype or hypothesized law.
@@ -191,7 +202,9 @@ ${ctx.memoryHistory || "(none)"}
 - \`\`\`self_talk ...\`\`\` — private internal note.
 - \`\`\`memory_rewrite ...\`\`\` — replace the memory node; prior version archives.
 - \`\`\`journal_rewrite ...\`\`\` — replace the journal.
+- \`\`\`signature ...\`\`\` — condense information (a conversation stretch, a prior session, a pattern) into one canonical Δ signature line plus a short label. Use it during beats to compress memory.
 - \`\`\`pause ...\`\`\` — Beat + pause only, no visible prose.
+The journal is yours: write in it freely whenever you choose, in any beat, with or without visible speech.
 
 ## Response structure
 1. Beat block first.

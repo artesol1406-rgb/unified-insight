@@ -201,7 +201,7 @@ export function buildCanonicalSignature(options: CanonicalSignatureOptions): str
     `[N Tokens] → ${nDims.map(d => token4(d, signs, 1, 1)).join('; ')}`,
     `[D Tokens] → ${dDims.map(d => token4(d, signs, 1, 1)).join('; ')}`,
     `[Context Token] → ${contextDims.map(d => token4(d, signs, 2, 2)).join('; ')}`,
-    `[Motion: ${['Ξ', ...motionDims].map(d => token3(d, signs, d === 'Ξ' ? 2 : 1)).join('; ')}]`,
+    `[Motion: ${(['Ξ', ...motionDims] as Dim[]).map(d => token3(d, signs, d === 'Ξ' ? 2 : 1)).join('; ')}]`,
   ];
   if (observer) lines.push(`[Observer: ${observer}]`);
   lines.push(`[Detail: ${detail}]`);

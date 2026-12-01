@@ -1,0 +1,1 @@
+- Reflect prior sessions: PDFs are parsed in the browser with pdfjs-dist (dynamic import) and stored in localStorage; why: memory stays local per user request.

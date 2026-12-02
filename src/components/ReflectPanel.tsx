@@ -21,10 +21,21 @@ interface PriorSession { name: string; importedAt: string; text: string; }
 const MAX_SESSION_CHARS = 15000;
 const MAX_SESSIONS_WIRE = 38000;
 
+let pdfjsPromise: Promise<typeof import("pdfjs-dist")> | null = null;
+function loadPdfjs() {
+  if (!pdfjsPromise) {
+    pdfjsPromise = (async () => {
+      const pdfjs = await import("pdfjs-dist");
+      const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
+      pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+      return pdfjs;
+    })().catch((e) => { pdfjsPromise = null; throw e; });
+  }
+  return pdfjsPromise;
+}
+
 async function extractPdfText(file: File): Promise<string> {
-  const pdfjs = await import("pdfjs-dist");
-  const workerUrl = (await import("pdfjs-dist/build/pdf.worker.min.mjs?url")).default;
-  pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+  const pdfjs = await loadPdfjs();
   const doc = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
   const pages: string[] = [];
   for (let i = 1; i <= doc.numPages; i++) {
@@ -33,6 +44,26 @@ async function extractPdfText(file: File): Promise<string> {
     pages.push(content.items.map(it => ("str" in it ? it.str : "")).join(" "));
   }
   return pages.join("\n").replace(/[ \t]+/g, " ").trim();
+}
+
+function htmlToText(html: string): string {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+  doc.querySelectorAll("script,style,noscript").forEach(n => n.remove());
+  return (doc.body?.innerText || doc.body?.textContent || "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+// Reads any document: PDF via pdfjs, HTML stripped to text, everything else as text.
+async function extractDocText(file: File): Promise<string> {
+  const name = file.name.toLowerCase();
+  if (file.type === "application/pdf" || name.endsWith(".pdf")) return extractPdfText(file);
+  const raw = await file.text();
+  if (file.type === "text/html" || /\.x?html?$/.test(name)) return htmlToText(raw);
+  // Binary files: keep only readable runs so the AI still gets something.
+  const ctrl = (raw.match(/[\u0000-\u0008\uFFFD]/g) || []).length;
+  if (ctrl > raw.length * 0.05) {
+    return (raw.match(/[\p{L}\p{N}\p{P}\s]{4,}/gu) || []).join(" ").replace(/\s+/g, " ").trim();
+  }
+  return raw.trim();
 }
 
 const MAX_BEATS = 60;
@@ -56,12 +87,13 @@ function extractAllBlocks(raw: string) {
   const blocks: Record<string, string[]> = {
     beat: [], journal: [], memory: [], pause: [], signature: [],
     self_talk: [], memory_rewrite: [], journal_rewrite: [],
+    self_talk_rewrite: [], signatures_rewrite: [],
   };
   const cleaned = raw.replace(
-    /```(beat|journal|memory|pause|signature|self_talk|memory_rewrite|journal_rewrite)\s*\n?([\s\S]*?)```/g,
+    /```(beat|journal|memory|pause|signatures_rewrite|signature|self_talk_rewrite|self_talk|memory_rewrite|journal_rewrite)\s*\n?([\s\S]*?)```/g,
     (_m, tag, body) => {
       const t = String(tag) as keyof typeof blocks;
-      blocks[t].push(String(body).trim());
+      blocks[t]?.push(String(body).trim());
       return "";
     },
   ).trim();
@@ -185,19 +217,18 @@ export function ReflectPanel() {
     .join("\n\n")
     .slice(-MAX_SESSIONS_WIRE);
 
-  const importPdfs = async (files: FileList | null) => {
-    if (!files || !files.length) return;
+  const importDoc = async (files: FileList | null) => {
+    const f = files?.[0];
+    if (!f || importing) return;
     setImporting(true); setErr(null);
     try {
-      const added: PriorSession[] = [];
-      for (const f of Array.from(files)) {
-        const text = await extractPdfText(f);
-        if (text) added.push({ name: f.name, importedAt: new Date().toISOString(), text: text.slice(0, MAX_SESSION_CHARS) });
-      }
-      if (!added.length) throw new Error(t("No readable text found in that PDF.", "No se encontró texto legible en ese PDF."));
-      setSessions(prev => [...prev.filter(p => !added.some(a => a.name === p.name)), ...added]);
+      const text = await extractDocText(f);
+      if (!text) throw new Error(t("No readable text found in that file.", "No se encontró texto legible en ese archivo."));
+      const added: PriorSession = { name: f.name, importedAt: new Date().toISOString(), text: text.slice(0, MAX_SESSION_CHARS) };
+      setSessions(prev => [...prev.filter(p => p.name !== added.name), added]);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : t("Could not read the PDF.", "No se pudo leer el PDF."));
+      console.error("document import failed", e);
+      setErr(t("Could not read that file.", "No se pudo leer ese archivo."));
     } finally {
       setImporting(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -288,6 +319,14 @@ export function ReflectPanel() {
         setMemoryHistory(prev => (prev ? prev + "\n\n" : "") + `[journal archived ${stamp}]\n${journal}`);
         setJournal(`[rewritten ${stamp}]\n` + blocks.journal_rewrite.join("\n\n"));
       }
+      if (blocks.self_talk_rewrite.length) {
+        setMemoryHistory(prev => (prev ? prev + "\n\n" : "") + `[self-talk archived ${stamp}]\n${selfTalk}`);
+        setSelfTalk(`[rewritten ${stamp}]\n` + blocks.self_talk_rewrite.join("\n\n"));
+      }
+      if (blocks.signatures_rewrite.length) {
+        setMemoryHistory(prev => (prev ? prev + "\n\n" : "") + `[signatures archived ${stamp}]\n${signatures}`);
+        setSignatures(`[rewritten ${stamp}]\n` + blocks.signatures_rewrite.join("\n\n"));
+      }
 
       // Visible assistant bubble decision.
       const shouldShow =
@@ -370,13 +409,13 @@ export function ReflectPanel() {
             beat: <span className={idleTicking ? "text-accent-gold animate-pulse" : "text-accent-cyan"}>{cadenceLabel}</span>
             {idleTicking && <span className="ml-1">◌</span>}
           </span>
-          <input ref={fileRef} type="file" accept="application/pdf" multiple className="hidden" onChange={(e) => importPdfs(e.target.files)} />
+          <input ref={fileRef} type="file" className="hidden" onChange={(e) => { void importDoc(e.target.files); }} />
           <button
             onClick={() => fileRef.current?.click()}
             disabled={importing}
             className="text-[10px] uppercase tracking-[0.25em] px-3 py-2 border border-accent-cyan/30 text-accent-cyan rounded hover:bg-accent-cyan/10 disabled:opacity-50"
           >
-            {importing ? "◌ " + t("reading…", "leyendo…") : "↑ " + t("Load past session PDF", "Cargar PDF de sesión")}
+            {importing ? "◌ " + t("reading…", "leyendo…") : "↑ " + t("Add source document", "Añadir documento fuente")}
           </button>
           {messages.length > 0 && (
             <button
@@ -432,9 +471,9 @@ export function ReflectPanel() {
             <InnerPanel label={t("Self-Talk — internal monologue", "Monólogo interno")} tone="cyan" body={selfTalk} empty={t("(silent)", "(en silencio)")} />
             <InnerPanel label={t("Condensed signatures", "Firmas condensadas")} tone="gold" body={signatures} empty={t("(nothing condensed yet)", "(nada condensado aún)")} />
             <div>
-              <div className="text-[10px] uppercase tracking-[0.25em] mb-1 text-accent-cyan">{t("Prior sessions loaded", "Sesiones anteriores cargadas")}</div>
+              <div className="text-[10px] uppercase tracking-[0.25em] mb-1 text-accent-cyan">{t("Sources loaded", "Fuentes cargadas")}</div>
               <div className="w-full h-40 overflow-auto bg-black/30 border border-accent-cyan/20 rounded-xl p-3 text-xs font-mono text-white/70 space-y-2">
-                {sessions.length === 0 && <span className="text-muted/40">{t("(none — load a PDF exported from Reflect)", "(ninguna — carga un PDF exportado de Reflexión)")}</span>}
+                {sessions.length === 0 && <span className="text-muted/40">{t("(none — add any document: PDF, MD, HTML, TXT…)", "(ninguna — añade cualquier documento: PDF, MD, HTML, TXT…)")}</span>}
                 {sessions.map(s => (
                   <div key={s.name} className="flex justify-between gap-2">
                     <span className="truncate min-w-0">{s.name} · {Math.round(s.text.length / 1000)}k</span>

@@ -190,7 +190,7 @@ ${ctx.memoryHistory || "(none)"}
 \`\`\`
 ${ctx.signatures || "(none yet)"}
 \`\`\`
-### Prior sessions (text extracted from PDFs the human loaded)
+### Sources (text extracted from documents the human loaded: prior sessions, papers, notes)
 \`\`\`
 ${ctx.priorSessions || "(none loaded)"}
 \`\`\`
@@ -202,9 +202,11 @@ Integrate prior sessions as lived history: read their patterns, compare them wit
 - \`\`\`self_talk ...\`\`\` — private internal note.
 - \`\`\`memory_rewrite ...\`\`\` — replace the memory node; prior version archives.
 - \`\`\`journal_rewrite ...\`\`\` — replace the journal.
+- \`\`\`self_talk_rewrite ...\`\`\` — replace your whole internal monologue (edit, prune or reorganize your own thoughts); prior version archives.
+- \`\`\`signatures_rewrite ...\`\`\` — replace your whole set of condensed signatures; prior version archives.
 - \`\`\`signature ...\`\`\` — condense information (a conversation stretch, a prior session, a pattern) into one canonical Δ signature line plus a short label. Use it during beats to compress memory.
 - \`\`\`pause ...\`\`\` — Beat + pause only, no visible prose.
-The journal is yours: write in it freely whenever you choose, in any beat, with or without visible speech.
+All of your inner space (memory, journal, self-talk, signatures, beats) is shown to you above every turn: read it, and modify any part of it as you choose. The journal is yours: write in it freely whenever you choose, in any beat, with or without visible speech.
 
 ## Response structure
 1. Beat block first.
